@@ -1,477 +1,2117 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Minimal FFT Dot Visualizer</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
-    <style>
-        /* 基本設定とタッチ操作の最適化 */
-        * {
-            box-sizing: border-box;
-            -webkit-tap-highlight-color: transparent;
-            user-select: none;
-        }
-        body, html {
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            height: 100%;
-            background-color: #000000;
-            color: #ffffff;
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            overflow: hidden; /* スクロール完全防止 */
-        }
-        canvas {
-            display: block;
-            width: 100%;
-            height: 100%;
-        }
-        /* コントロールUIのフェードアニメーション */
-        .ui-fade {
-            transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-        .ui-hidden {
-            opacity: 0;
-            pointer-events: none;
-            transform: translateY(8px);
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Minimal FFT Dot Visualizer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: rgba(12, 13, 16, 0.88);
+      --surface-2: rgba(255, 255, 255, 0.045);
+      --border: rgba(255, 255, 255, 0.1);
+      --border-strong: rgba(255, 255, 255, 0.3);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --dim: #64748b;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.18);
+      --accent-border: rgba(56, 189, 248, 0.55);
+      --success: #34d399;
+      --amber: #fbbf24;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg);
+      color: #ffffff;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+      overflow: hidden;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* =========================================
+       Visualizer Stage
+       ========================================= */
+    #stageWrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      z-index: 1;
+    }
+
+    canvas#visualizer {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* =========================================
+       Minimal Start Overlay
+       ========================================= */
+    #startOverlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #000000;
+      z-index: 30;
+      padding: 24px;
+      text-align: center;
+      transition: opacity 0.5s ease;
+    }
+
+    #btnStartMic {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 24px 40px;
+      border-radius: 9999px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      color: #d4d4d4;
+      transition: transform 0.15s ease, color 0.2s ease;
+    }
+
+    #btnStartMic:hover {
+      color: #ffffff;
+    }
+
+    #btnStartMic:active {
+      transform: scale(0.95);
+    }
+
+    #btnStartMic .start-dot {
+      width: 6px;
+      height: 6px;
+      background: #ffffff;
+      border-radius: 50%;
+      transition: transform 0.3s ease;
+    }
+
+    #btnStartMic:hover .start-dot {
+      transform: scale(1.5);
+    }
+
+    #btnStartMic .start-label {
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0.35em;
+      text-transform: uppercase;
+    }
+
+    #errorMsg {
+      margin-top: 16px;
+      font-size: 11px;
+      font-weight: 300;
+      color: #737373;
+      letter-spacing: 0.08em;
+    }
+
+    /* =========================================
+       Auto-hiding HUD (Status Badge & Floating Pill)
+       ========================================= */
+    .ui-fade {
+      transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .ui-hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+    }
+
+    #statusBadge {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    #statusBadge.ui-hidden {
+      transform: translateY(-6px);
+    }
+
+    #statusDot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: #ffffff;
+      flex-shrink: 0;
+    }
+
+    #statusText {
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      color: #737373;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    #controls {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 7px 12px;
+      border-radius: 9999px;
+      background: rgba(10, 10, 12, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      max-width: 95vw;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+    }
+
+    #controls::-webkit-scrollbar {
+      display: none;
+    }
+
+    #controls.ui-hidden {
+      transform: translate(-50%, 8px);
+    }
+
+    #controls button {
+      background: transparent;
+      border: none;
+      color: #a3a3a3;
+      padding: 6px 9px;
+      border-radius: 9999px;
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 400;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: color 0.2s ease, background-color 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    #controls button:hover {
+      color: #ffffff;
+    }
+
+    #controls button.is-active {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .pill-divider {
+      width: 1px;
+      height: 12px;
+      background: rgba(255, 255, 255, 0.12);
+      flex-shrink: 0;
+    }
+
+    /* =========================================
+       Minimal Glassmorphic Settings Drawer
+       ========================================= */
+    #settingsPanel {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      bottom: 84px;
+      width: 316px;
+      max-width: calc(100vw - 32px);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+      transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #settingsPanel.panel-closed {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(14px) scale(0.98);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 15px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      flex-shrink: 0;
+    }
+
+    .panel-title {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #e2e8f0;
+    }
+
+    .panel-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+    }
+
+    .panel-section {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .panel-section:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--dim);
+    }
+
+    .section-status {
+      font-size: 9px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      text-transform: none;
+      color: var(--muted);
+    }
+
+    .field-block {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+
+    .field-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      color: #f8fafc;
+    }
+
+    .ctrl-select {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 6px 9px;
+      font-family: inherit;
+      font-size: 11px;
+      outline: none;
+    }
+
+    .ctrl-select:focus {
+      border-color: var(--border-strong);
+    }
+
+    .ctrl-range {
+      width: 100%;
+      accent-color: #ffffff;
+      cursor: pointer;
+      margin: 0;
+      height: 4px;
+    }
+
+    .seg-group {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(40px, 1fr));
+      gap: 4px;
+    }
+
+    .seg-btn {
+      padding: 6px 4px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 9.5px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .seg-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: #ffffff;
+    }
+
+    .seg-btn.is-active {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.45);
+      color: #ffffff;
+    }
+
+    .ctrl-btn {
+      padding: 5px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: #e2e8f0;
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .ctrl-btn:hover {
+      background: rgba(255, 255, 255, 0.11);
+      color: #ffffff;
+    }
+
+    .ctrl-btn.is-active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: #e0f2fe;
+    }
+
+    .ctrl-btn.is-calibrating {
+      background: rgba(251, 191, 36, 0.18);
+      border-color: rgba(251, 191, 36, 0.55);
+      color: #fde68a;
+    }
+
+    .btn-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-row .grow {
+      flex: 1;
+    }
+
+    .meter-box {
+      background: rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .meter-track {
+      height: 4px;
+      width: 100%;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #94a3b8 0%, #ffffff 75%, #38bdf8 100%);
+      transition: width 60ms linear;
+    }
+
+    .color-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .color-swatch {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .color-swatch:hover {
+      transform: scale(1.12);
+    }
+
+    .color-swatch.is-active {
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
+    }
+
+    .color-picker-input {
+      width: 26px;
+      height: 22px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+      padding: 1px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+
+    .hint-text {
+      font-size: 10px;
+      color: var(--dim);
+      line-height: 1.45;
+    }
+
+    @media (max-width: 520px) {
+      #settingsPanel {
+        top: auto;
+        left: 12px;
+        right: 12px;
+        bottom: 78px;
+        width: auto;
+        max-width: none;
+        max-height: 62vh;
+      }
+
+      #settingsPanel.panel-closed {
+        transform: translateY(14px) scale(0.98);
+      }
+    }
+  </style>
 </head>
-<body class="relative w-full h-full bg-black">
+<body>
 
-    <!-- ビジュアライザー描画用キャンバス -->
+  <!-- Visualizer Canvas -->
+  <div id="stageWrap">
     <canvas id="visualizer"></canvas>
+  </div>
 
-    <!-- 初期スタート画面（極限までミニマルに開始ボタンのみ配置） -->
-    <div id="startOverlay" class="absolute inset-0 flex flex-col items-center justify-center bg-black z-20 px-6 text-center transition-opacity duration-500">
-        <button id="btnStartMic" class="group flex flex-col items-center justify-center gap-4 py-6 px-10 rounded-full active:scale-95 transition-all">
-            <span class="w-1.5 h-1.5 bg-white rounded-full group-hover:scale-150 transition-transform duration-300"></span>
-            <span class="text-[11px] font-normal tracking-[0.35em] text-neutral-300 group-hover:text-white uppercase transition-colors">
-                Start
-            </span>
-        </button>
+  <!-- Minimal Start Overlay -->
+  <div id="startOverlay">
+    <button id="btnStartMic" type="button">
+      <span class="start-dot"></span>
+      <span class="start-label">Start</span>
+    </button>
+    <p id="errorMsg" class="hidden"></p>
+  </div>
 
-        <!-- エラーメッセージ表示用 -->
-        <p id="errorMsg" class="mt-4 text-[11px] text-neutral-500 font-light tracking-wider hidden"></p>
+  <!-- Top-left Micro Status Indicator -->
+  <div id="statusBadge" class="ui-fade ui-hidden">
+    <span id="statusDot"></span>
+    <span id="statusText">24Hz — 18kHz</span>
+  </div>
+
+  <!-- Minimal Floating Controls -->
+  <div id="controls" class="ui-fade ui-hidden">
+    <button id="btnDisplayMode" type="button">MODE: FFT</button>
+    <div class="pill-divider"></div>
+    <button id="btnSmooth" type="button">SMOOTH: MID</button>
+    <div class="pill-divider" id="divSmooth"></div>
+    <button id="btnTrail" type="button">TRAIL: LOW</button>
+    <div class="pill-divider"></div>
+    <button id="btnDensity" type="button">DENSITY: HIGH</button>
+    <div class="pill-divider"></div>
+    <button id="btnToggleSettings" type="button" aria-expanded="false" aria-controls="settingsPanel">SETTINGS</button>
+  </div>
+
+  <!-- Collapsible Settings Drawer -->
+  <aside id="settingsPanel" class="panel-closed" aria-label="Visualizer Settings">
+    <div class="panel-header">
+      <span class="panel-title">Settings</span>
+      <div class="panel-header-actions">
+        <button type="button" id="btnFullscreen" class="ctrl-btn" title="Fullscreen (F)">Full</button>
+        <button type="button" id="btnResetParams" class="ctrl-btn" title="Reset to defaults">Reset</button>
+        <button type="button" id="btnCloseSettings" class="ctrl-btn" title="Close (Esc)">×</button>
+      </div>
     </div>
 
-    <!-- ミニマルなフローティングコントロール（画面タップで表示/非表示） -->
-    <div id="controls" class="ui-fade ui-hidden absolute bottom-6 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 sm:gap-2 px-3.5 py-2 rounded-full bg-neutral-950/85 border border-neutral-800/80 backdrop-blur-md max-w-[95vw] overflow-x-auto whitespace-nowrap">
-        <!-- 時間平均（スムージング）調整 -->
-        <button id="btnSmooth" class="px-2.5 py-1.5 text-[10px] sm:text-[11px] tracking-widest text-neutral-300 hover:text-white uppercase transition-colors">
-            SMOOTH: MID
-        </button>
-        <div class="w-[1px] h-3 bg-neutral-800 shrink-0"></div>
-        <!-- 残像（トレイル）の長さ調整 -->
-        <button id="btnTrail" class="px-2.5 py-1.5 text-[10px] sm:text-[11px] tracking-widest text-neutral-400 hover:text-white uppercase transition-colors">
-            TRAIL: LOW
-        </button>
-        <div class="w-[1px] h-3 bg-neutral-800 shrink-0"></div>
-        <!-- ドット密度（解像度）調整 -->
-        <button id="btnDensity" class="px-2.5 py-1.5 text-[10px] sm:text-[11px] tracking-widest text-neutral-400 hover:text-white uppercase transition-colors">
-            DENSITY: HIGH
-        </button>
+    <div class="panel-body">
+      <!-- Display Mode -->
+      <div class="panel-section">
+        <div class="section-head">
+          <span>Display Mode</span>
+          <span id="valDisplayMode" class="section-status">FFT Spectrum</span>
+        </div>
+        <div id="segDisplayMode" class="seg-group"></div>
+      </div>
+
+      <!-- Audio & Sensitivity -->
+      <div class="panel-section">
+        <div class="section-head">
+          <span>Audio Input</span>
+        </div>
+
+        <div class="field-block" id="deviceSelectBlock">
+          <div class="field-head">
+            <label for="selMicDevice">Microphone</label>
+          </div>
+          <select id="selMicDevice" class="ctrl-select">
+            <option value="">Default Microphone</option>
+          </select>
+        </div>
+
+        <div class="meter-box">
+          <div class="field-head" style="font-size:10px;color:#94a3b8;">
+            <span>Input Level</span>
+            <span id="valInputLevel" class="field-val">0%</span>
+          </div>
+          <div class="meter-track">
+            <div id="meterFill" class="meter-fill"></div>
+          </div>
+        </div>
+
+        <div class="field-block">
+          <div class="field-head">
+            <span>Input Gain</span>
+            <span id="valInputGain" class="field-val">1.0x</span>
+          </div>
+          <input type="range" id="rngInputGain" class="ctrl-range" min="20" max="400" step="5" value="100">
+        </div>
+
+        <div class="field-block">
+          <div class="field-head">
+            <span>Amplitude Scale</span>
+            <span id="valAmpScale" class="field-val">100%</span>
+          </div>
+          <input type="range" id="rngAmpScale" class="ctrl-range" min="30" max="200" step="5" value="100">
+        </div>
+      </div>
+
+      <!-- Ambient Base Noise Offset -->
+      <div class="panel-section">
+        <div class="section-head">
+          <span>Base Noise Offset</span>
+          <span id="noiseCalibStatus" class="section-status">Not measured</span>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" id="btnNoiseCalibrate" class="ctrl-btn grow">Measure (2.5s)</button>
+          <button type="button" id="btnToggleNoiseOffset" class="ctrl-btn">OFF</button>
+          <button type="button" id="btnNoiseClear" class="ctrl-btn" title="Clear noise profile">×</button>
+        </div>
+
+        <div class="field-block">
+          <div class="field-head">
+            <span>Offset Strength</span>
+            <span id="valNoiseStrength" class="field-val">100%</span>
+          </div>
+          <input type="range" id="rngNoiseStrength" class="ctrl-range" min="0" max="200" step="5" value="100">
+        </div>
+
+        <div class="hint-text">
+          Sample room tone / ambient noise during silence for 2.5s to subtract the noise floor from both FFT and Waveform.
+        </div>
+      </div>
+
+      <!-- FFT Frequency Range (FFT Mode Only) -->
+      <div class="panel-section" id="secFftRange">
+        <div class="section-head">
+          <span>FFT Frequency Range</span>
+        </div>
+
+        <div class="field-block">
+          <div class="field-head">
+            <span>Min Frequency</span>
+            <span id="valMinFreq" class="field-val">24 Hz</span>
+          </div>
+          <input type="range" id="rngMinFreq" class="ctrl-range" min="20" max="200" step="2" value="24">
+        </div>
+
+        <div class="field-block">
+          <div class="field-head">
+            <span>Max Frequency</span>
+            <span id="valMaxFreq" class="field-val">18.0 kHz</span>
+          </div>
+          <input type="range" id="rngMaxFreq" class="ctrl-range" min="4000" max="20000" step="500" value="18000">
+        </div>
+      </div>
+
+      <!-- Waveform Settings (Waveform Mode Only) -->
+      <div class="panel-section hidden" id="secWaveSettings">
+        <div class="section-head">
+          <span>Waveform Settings</span>
+        </div>
+
+        <div class="field-block">
+          <div class="field-head">
+            <span>Time Window</span>
+            <span id="valWaveTimeWindow" class="field-val">30 ms</span>
+          </div>
+          <input type="range" id="rngWaveTimeWindow" class="ctrl-range" min="0" max="100" step="1" value="26">
+        </div>
+
+        <div class="field-block">
+          <div class="field-head">
+            <span>Wave Amp Scale</span>
+            <span id="valWaveAmpScale" class="field-val">1.0x</span>
+          </div>
+          <input type="range" id="rngWaveAmpScale" class="ctrl-range" min="20" max="500" step="10" value="100">
+        </div>
+
+        <div class="toggle-row">
+          <span>Zero-Cross Trigger</span>
+          <button type="button" id="btnToggleWaveTrigger" class="ctrl-btn is-active">ON</button>
+        </div>
+      </div>
+
+      <!-- Motion & Trail -->
+      <div class="panel-section">
+        <div class="section-head">
+          <span>Motion &amp; Trail</span>
+        </div>
+
+        <div class="field-block" id="smoothFieldBlock">
+          <div class="field-head">
+            <span>Smoothing</span>
+            <span id="valSmooth" class="field-val">MID</span>
+          </div>
+          <div id="segSmooth" class="seg-group"></div>
+        </div>
+
+        <div class="field-block">
+          <div class="field-head">
+            <span>Trail</span>
+            <span id="valTrail" class="field-val">LOW</span>
+          </div>
+          <div id="segTrail" class="seg-group"></div>
+        </div>
+
+        <div class="toggle-row">
+          <span>Baseline</span>
+          <button type="button" id="btnToggleBaseline" class="ctrl-btn is-active">ON</button>
+        </div>
+      </div>
+
+      <!-- Dot Rendering & Color -->
+      <div class="panel-section">
+        <div class="section-head">
+          <span>Dots &amp; Color</span>
+        </div>
+
+        <div class="field-block">
+          <div class="field-head">
+            <span>Density</span>
+            <span id="valDensity" class="field-val">HIGH</span>
+          </div>
+          <div id="segDensity" class="seg-group"></div>
+        </div>
+
+        <div class="field-block">
+          <div class="field-head">
+            <span>Dot Scale</span>
+            <span id="valDotScale" class="field-val">1.0x</span>
+          </div>
+          <input type="range" id="rngDotScale" class="ctrl-range" min="50" max="300" step="10" value="100">
+        </div>
+
+        <div class="field-block">
+          <div class="field-head">
+            <span>Dot Color</span>
+            <span id="valDotColor" class="field-val">#FFFFFF</span>
+          </div>
+          <div class="color-row" id="colorSwatches">
+            <button type="button" class="color-swatch is-active" data-color="#ffffff" style="background:#ffffff;" title="White"></button>
+            <button type="button" class="color-swatch" data-color="#7dd3fc" style="background:#7dd3fc;" title="Ice Cyan"></button>
+            <button type="button" class="color-swatch" data-color="#fde68a" style="background:#fde68a;" title="Warm Amber"></button>
+            <button type="button" class="color-swatch" data-color="#f9a8d4" style="background:#f9a8d4;" title="Soft Pink"></button>
+            <button type="button" class="color-swatch" data-color="#86efac" style="background:#86efac;" title="Mint Green"></button>
+            <button type="button" class="color-swatch" data-color="#c4b5fd" style="background:#c4b5fd;" title="Lavender"></button>
+            <input type="color" id="inpDotColor" class="color-picker-input" value="#ffffff" title="Custom color">
+          </div>
+        </div>
+      </div>
     </div>
+  </aside>
 
-    <!-- 画面左上の極小ステータスインジケーター -->
-    <div id="statusBadge" class="ui-fade ui-hidden absolute top-5 left-5 z-10 flex items-center gap-2 pointer-events-none">
-        <span id="statusDot" class="w-1 h-1 rounded-full bg-white"></span>
-        <span id="statusText" class="text-[10px] tracking-[0.2em] text-neutral-500 uppercase">24Hz — 18kHz</span>
-    </div>
+  <script>
+    (function() {
+      /**
+       * Minimal FFT Dot Visualizer
+       * - Logarithmic FFT Spectrum (Catmull-Rom spline interpolation) & Waveform Mode (5ms - 5.0s)
+       * - Ambient Base Noise Offset (2.5s calibration for 64-band FFT & Waveform floor)
+       * - Width-based responsive scaling (consistent look across 16:9, 4:3, 1:1, mobile & fullscreen)
+       * - High-DPI / Retina dot rendering
+       */
 
-    <script>
-        /**
-         * Minimal FFT Dot Visualizer
-         * - 対数周波数軸 (Logarithmic Frequency Scale) + Catmull-Rom スプライン補間による滑らかな低域表現
-         * - 多段階の時間平均（EMA / SmoothingTimeConstant）による落ち着いた動きの制御
-         * - Retina / 高DPIディスプレイ対応による極細・精細なドット描画
-         */
+      const STORAGE_KEY = 'minimal_fft_visualizer_v2';
+      const NOISE_STORAGE_KEY = 'minimal_fft_visualizer_noise_v1';
 
-        const canvas = document.getElementById('visualizer');
-        const ctx = canvas.getContext('2d', { alpha: false });
+      const DISPLAY_MODES = [
+        { id: 'fft',      label: 'FFT Spectrum', short: 'FFT' },
+        { id: 'waveform', label: 'Waveform',     short: 'WAVE' }
+      ];
 
-        // UI要素
-        const startOverlay = document.getElementById('startOverlay');
-        const btnStartMic = document.getElementById('btnStartMic');
-        const errorMsg = document.getElementById('errorMsg');
-        const controls = document.getElementById('controls');
-        const statusBadge = document.getElementById('statusBadge');
-        const statusText = document.getElementById('statusText');
-        const btnSmooth = document.getElementById('btnSmooth');
-        const btnTrail = document.getElementById('btnTrail');
-        const btnDensity = document.getElementById('btnDensity');
+      const SMOOTH_MODES = [
+        { label: 'FAST', analyserSmooth: 0.65, frameLerp: 0.65 },
+        { label: 'LOW',  analyserSmooth: 0.78, frameLerp: 0.42 },
+        { label: 'MID',  analyserSmooth: 0.86, frameLerp: 0.26 },
+        { label: 'HIGH', analyserSmooth: 0.91, frameLerp: 0.15 },
+        { label: 'SILK', analyserSmooth: 0.95, frameLerp: 0.08 }
+      ];
 
-        // オーディオ関連変数
-        let audioCtx = null;
-        let analyser = null;
-        let sourceNode = null;
-        let mediaStream = null;
-        let isRunning = false;
+      const TRAIL_MODES = [
+        { label: 'NONE',  alpha: 0.92 },
+        { label: 'TRACE', alpha: 0.72 },
+        { label: 'LOW',   alpha: 0.52 },
+        { label: 'MID',   alpha: 0.34 },
+        { label: 'HIGH',  alpha: 0.20 },
+        { label: 'LONG',  alpha: 0.10 }
+      ];
 
-        // ビジュアライザー設定パラメータ
-        const config = {
-            fftSize: 8192,            // 高精細な周波数分解能
-            minDecibels: -95,         // 最小音量しきい値
-            maxDecibels: -15,         // 最大音量しきい値
-            minFreq: 24,              // 表示最小周波数 (Hz)
-            maxFreq: 18000,           // 表示最大周波数 (Hz)
+      // Width-referenced (1280px) dot density presets
+      const DENSITY_MODES = [
+        { label: 'NANO',   stepRef: 1.4, dotRef: 0.9 },
+        { label: 'ULTRA',  stepRef: 2.0, dotRef: 1.1 },
+        { label: 'HIGH',   stepRef: 2.8, dotRef: 1.25 },
+        { label: 'MID',    stepRef: 4.2, dotRef: 1.45 },
+        { label: 'LOW',    stepRef: 6.0, dotRef: 1.7 },
+        { label: 'SPARSE', stepRef: 8.8, dotRef: 2.0 }
+      ];
 
-            // 時間平均モード（analyser.smoothingTimeConstant とフレーム間EMAの組み合わせ）
-            smoothModes: [
-                { label: 'FAST', analyserSmooth: 0.65, frameLerp: 0.65 },
-                { label: 'LOW',  analyserSmooth: 0.78, frameLerp: 0.42 },
-                { label: 'MID',  analyserSmooth: 0.86, frameLerp: 0.26 },
-                { label: 'HIGH', analyserSmooth: 0.91, frameLerp: 0.15 },
-                { label: 'SILK', analyserSmooth: 0.95, frameLerp: 0.08 }
-            ],
-            smoothIndex: 2, // デフォルト: MID
+      const WAVE_MIN_MS = 5;
+      const WAVE_MAX_MS = 5000;
 
-            // 残像の強さ（値が大きいほど早く消え、残像が短くなる・多段階化）
-            trailModes: [
-                { label: 'NONE',  alpha: 0.92 },
-                { label: 'TRACE', alpha: 0.72 },
-                { label: 'LOW',   alpha: 0.52 },
-                { label: 'MID',   alpha: 0.34 },
-                { label: 'HIGH',  alpha: 0.20 },
-                { label: 'LONG',  alpha: 0.10 }
-            ],
-            trailIndex: 2, // デフォルト: LOW（控えめな残像）
+      const NOISE_BANDS = 64;
+      const NOISE_CALIB_MS = 2500;
+      const NOISE_LOG_MIN = Math.log10(20);
+      const NOISE_LOG_MAX = Math.log10(20000);
+      const NOISE_LOG_RANGE = NOISE_LOG_MAX - NOISE_LOG_MIN;
 
-            // ドットの密度（6段階に細分化）
-            densityModes: [
-                { label: 'NANO',   stepPx: 1.0, dotSize: 0.85 },
-                { label: 'ULTRA',  stepPx: 1.6, dotSize: 1.0 },
-                { label: 'HIGH',   stepPx: 2.4, dotSize: 1.15 },
-                { label: 'MID',    stepPx: 3.6, dotSize: 1.3 },
-                { label: 'LOW',    stepPx: 5.2, dotSize: 1.5 },
-                { label: 'SPARSE', stepPx: 7.5, dotSize: 1.75 }
-            ],
-            densityIndex: 2 // デフォルト: HIGH
-        };
+      const DEFAULT_PARAMS = {
+        displayMode: 'fft',
+        deviceId: '',
+        inputGain: 1.0,
+        ampScale: 1.0,
+        smoothIndex: 2,
+        trailIndex: 2,
+        densityIndex: 2,
+        dotScale: 1.0,
+        minFreq: 24,
+        maxFreq: 18000,
+        waveTimeWindowMs: 30,
+        waveAmpScale: 1.0,
+        waveTrigger: true,
+        showBaseline: true,
+        dotColor: '#ffffff'
+      };
 
-        let frequencyData = null;
-        let smoothedBins = null; // フレーム間の時間平均を保持するFloat32Array
-        let width = 0;
-        let height = 0;
-        let dpr = 1;
-        let uiTimeout = null;
+      const params = { ...DEFAULT_PARAMS };
+      let dotRgb = { r: 255, g: 255, b: 255 };
 
-        /**
-         * キャンバスのリサイズと高DPI（Retina）対応
-         * 埋め込み（iframe）環境でも親コンテナのサイズに追従するよう clientWidth/clientHeight を参照
-         */
-        function resizeCanvas() {
-            dpr = Math.min(window.devicePixelRatio || 1, 3);
-            width = document.documentElement.clientWidth || window.innerWidth;
-            height = document.documentElement.clientHeight || window.innerHeight;
+      // Ambient base noise offset state
+      const noiseState = {
+        enabled: false,
+        strength: 1.0,
+        profileFft: null,
+        floorWave: 0,
+        calibrating: false
+      };
 
-            canvas.width = Math.floor(width * dpr);
-            canvas.height = Math.floor(height * dpr);
+      // Audio state
+      let audioCtx = null;
+      let analyser = null;
+      let sourceNode = null;
+      let mediaStream = null;
+      let freqData = null;
+      let timeData = null;
+      let smoothedBins = null;
 
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            
-            ctx.fillStyle = '#000000';
-            ctx.fillRect(0, 0, width, height);
+      // Long-window waveform ring buffer (up to 5s)
+      let waveRingBuf = null;
+      let waveRingWritePos = 0;
+      let waveRingSampleRate = 48000;
+      let lastWavePushMs = 0;
+
+      // Runtime state
+      let isRunning = false;
+      let settingsOpen = false;
+      let isHoveringControls = false;
+      let width = 0;
+      let height = 0;
+      let dpr = 1;
+      let uiTimeout = null;
+      let lastMeterUpdateMs = 0;
+
+      // DOM elements
+      const stageWrap = document.getElementById('stageWrap');
+      const canvas = document.getElementById('visualizer');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      const startOverlay = document.getElementById('startOverlay');
+      const btnStartMic = document.getElementById('btnStartMic');
+      const errorMsg = document.getElementById('errorMsg');
+
+      const statusBadge = document.getElementById('statusBadge');
+      const statusDot = document.getElementById('statusDot');
+      const statusText = document.getElementById('statusText');
+
+      const controls = document.getElementById('controls');
+      const btnDisplayMode = document.getElementById('btnDisplayMode');
+      const btnSmooth = document.getElementById('btnSmooth');
+      const divSmooth = document.getElementById('divSmooth');
+      const btnTrail = document.getElementById('btnTrail');
+      const btnDensity = document.getElementById('btnDensity');
+      const btnToggleSettings = document.getElementById('btnToggleSettings');
+
+      const settingsPanel = document.getElementById('settingsPanel');
+      const btnFullscreen = document.getElementById('btnFullscreen');
+      const btnResetParams = document.getElementById('btnResetParams');
+      const btnCloseSettings = document.getElementById('btnCloseSettings');
+
+      const segDisplayMode = document.getElementById('segDisplayMode');
+      const valDisplayMode = document.getElementById('valDisplayMode');
+
+      const selMicDevice = document.getElementById('selMicDevice');
+      const valInputLevel = document.getElementById('valInputLevel');
+      const meterFill = document.getElementById('meterFill');
+      const rngInputGain = document.getElementById('rngInputGain');
+      const valInputGain = document.getElementById('valInputGain');
+      const rngAmpScale = document.getElementById('rngAmpScale');
+      const valAmpScale = document.getElementById('valAmpScale');
+
+      const noiseCalibStatus = document.getElementById('noiseCalibStatus');
+      const btnNoiseCalibrate = document.getElementById('btnNoiseCalibrate');
+      const btnToggleNoiseOffset = document.getElementById('btnToggleNoiseOffset');
+      const btnNoiseClear = document.getElementById('btnNoiseClear');
+      const rngNoiseStrength = document.getElementById('rngNoiseStrength');
+      const valNoiseStrength = document.getElementById('valNoiseStrength');
+
+      const secFftRange = document.getElementById('secFftRange');
+      const rngMinFreq = document.getElementById('rngMinFreq');
+      const valMinFreq = document.getElementById('valMinFreq');
+      const rngMaxFreq = document.getElementById('rngMaxFreq');
+      const valMaxFreq = document.getElementById('valMaxFreq');
+
+      const secWaveSettings = document.getElementById('secWaveSettings');
+      const rngWaveTimeWindow = document.getElementById('rngWaveTimeWindow');
+      const valWaveTimeWindow = document.getElementById('valWaveTimeWindow');
+      const rngWaveAmpScale = document.getElementById('rngWaveAmpScale');
+      const valWaveAmpScale = document.getElementById('valWaveAmpScale');
+      const btnToggleWaveTrigger = document.getElementById('btnToggleWaveTrigger');
+
+      const smoothFieldBlock = document.getElementById('smoothFieldBlock');
+      const segSmooth = document.getElementById('segSmooth');
+      const valSmooth = document.getElementById('valSmooth');
+      const segTrail = document.getElementById('segTrail');
+      const valTrail = document.getElementById('valTrail');
+      const btnToggleBaseline = document.getElementById('btnToggleBaseline');
+
+      const segDensity = document.getElementById('segDensity');
+      const valDensity = document.getElementById('valDensity');
+      const rngDotScale = document.getElementById('rngDotScale');
+      const valDotScale = document.getElementById('valDotScale');
+      const colorSwatches = document.getElementById('colorSwatches');
+      const inpDotColor = document.getElementById('inpDotColor');
+      const valDotColor = document.getElementById('valDotColor');
+
+      // =========================================
+      // Utility Functions
+      // =========================================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function hexToRgb(hex) {
+        const cleaned = String(hex || '#ffffff').replace('#', '').trim();
+        if (cleaned.length === 3) {
+          const r = parseInt(cleaned[0] + cleaned[0], 16);
+          const g = parseInt(cleaned[1] + cleaned[1], 16);
+          const b = parseInt(cleaned[2] + cleaned[2], 16);
+          if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return { r, g, b };
+        } else if (cleaned.length === 6) {
+          const r = parseInt(cleaned.slice(0, 2), 16);
+          const g = parseInt(cleaned.slice(2, 4), 16);
+          const b = parseInt(cleaned.slice(4, 6), 16);
+          if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return { r, g, b };
+        }
+        return { r: 255, g: 255, b: 255 };
+      }
+
+      function formatFreq(hz) {
+        if (hz >= 1000) {
+          const khz = hz / 1000;
+          return Number.isInteger(khz) ? `${khz}kHz` : `${khz.toFixed(1)}kHz`;
+        }
+        return `${Math.round(hz)}Hz`;
+      }
+
+      function formatTimeWindow(ms) {
+        if (ms >= 1000) {
+          const sec = ms / 1000;
+          return `${sec.toFixed(2).replace(/\.?0+$/, '')} s`;
+        }
+        return `${Math.round(ms)} ms`;
+      }
+
+      function sliderToWaveMs(sliderVal) {
+        const t = clamp(Number(sliderVal) / 100, 0, 1);
+        const ms = WAVE_MIN_MS * Math.pow(WAVE_MAX_MS / WAVE_MIN_MS, t);
+        if (ms < 100) return Math.round(ms);
+        if (ms < 1000) return Math.round(ms / 10) * 10;
+        return Math.round(ms / 50) * 50;
+      }
+
+      function waveMsToSlider(ms) {
+        const clamped = clamp(ms, WAVE_MIN_MS, WAVE_MAX_MS);
+        const t = Math.log(clamped / WAVE_MIN_MS) / Math.log(WAVE_MAX_MS / WAVE_MIN_MS);
+        return Math.round(clamp(t * 100, 0, 100));
+      }
+
+      function catmullRom(p0, p1, p2, p3, t) {
+        const t2 = t * t;
+        const t3 = t2 * t;
+        return 0.5 * (
+          (2 * p1) +
+          (-p0 + p2) * t +
+          (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+          (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+        );
+      }
+
+      // =========================================
+      // Persistence (localStorage)
+      // =========================================
+      function sanitizeParams(raw) {
+        if (!raw || typeof raw !== 'object') return;
+        if (DISPLAY_MODES.some((m) => m.id === raw.displayMode)) {
+          params.displayMode = raw.displayMode;
+        }
+        if (typeof raw.deviceId === 'string') {
+          params.deviceId = raw.deviceId;
+        }
+        if (typeof raw.inputGain === 'number' && Number.isFinite(raw.inputGain)) {
+          params.inputGain = clamp(raw.inputGain, 0.2, 4.0);
+        }
+        if (typeof raw.ampScale === 'number' && Number.isFinite(raw.ampScale)) {
+          params.ampScale = clamp(raw.ampScale, 0.3, 2.0);
+        }
+        if (typeof raw.smoothIndex === 'number' && Number.isFinite(raw.smoothIndex)) {
+          params.smoothIndex = clamp(Math.round(raw.smoothIndex), 0, SMOOTH_MODES.length - 1);
+        }
+        if (typeof raw.trailIndex === 'number' && Number.isFinite(raw.trailIndex)) {
+          params.trailIndex = clamp(Math.round(raw.trailIndex), 0, TRAIL_MODES.length - 1);
+        }
+        if (typeof raw.densityIndex === 'number' && Number.isFinite(raw.densityIndex)) {
+          params.densityIndex = clamp(Math.round(raw.densityIndex), 0, DENSITY_MODES.length - 1);
+        }
+        if (typeof raw.dotScale === 'number' && Number.isFinite(raw.dotScale)) {
+          params.dotScale = clamp(raw.dotScale, 0.5, 3.0);
+        }
+        if (typeof raw.minFreq === 'number' && Number.isFinite(raw.minFreq)) {
+          params.minFreq = clamp(Math.round(raw.minFreq), 20, 200);
+        }
+        if (typeof raw.maxFreq === 'number' && Number.isFinite(raw.maxFreq)) {
+          params.maxFreq = clamp(Math.round(raw.maxFreq), 4000, 20000);
+        }
+        if (params.minFreq >= params.maxFreq - 500) {
+          params.minFreq = 24;
+          params.maxFreq = 18000;
+        }
+        if (typeof raw.waveTimeWindowMs === 'number' && Number.isFinite(raw.waveTimeWindowMs)) {
+          params.waveTimeWindowMs = clamp(Math.round(raw.waveTimeWindowMs), WAVE_MIN_MS, WAVE_MAX_MS);
+        }
+        if (typeof raw.waveAmpScale === 'number' && Number.isFinite(raw.waveAmpScale)) {
+          params.waveAmpScale = clamp(raw.waveAmpScale, 0.2, 5.0);
+        }
+        if (typeof raw.waveTrigger === 'boolean') {
+          params.waveTrigger = raw.waveTrigger;
+        }
+        if (typeof raw.showBaseline === 'boolean') {
+          params.showBaseline = raw.showBaseline;
+        }
+        if (typeof raw.dotColor === 'string' && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw.dotColor.trim())) {
+          params.dotColor = raw.dotColor.trim().toLowerCase();
+        }
+        dotRgb = hexToRgb(params.dotColor);
+        if (analyser) {
+          analyser.smoothingTimeConstant = SMOOTH_MODES[params.smoothIndex].analyserSmooth;
+        }
+      }
+
+      function loadParams() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+          if (saved) sanitizeParams(saved);
+        } catch (_) {}
+      }
+
+      function saveParams() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(params));
+        } catch (_) {}
+      }
+
+      function loadNoiseState() {
+        try {
+          const raw = JSON.parse(localStorage.getItem(NOISE_STORAGE_KEY) || 'null');
+          if (!raw || typeof raw !== 'object') return;
+          if (typeof raw.enabled === 'boolean') noiseState.enabled = raw.enabled;
+          if (typeof raw.strength === 'number' && Number.isFinite(raw.strength)) {
+            noiseState.strength = clamp(raw.strength, 0, 2.0);
+          }
+          if (Array.isArray(raw.profileFft) && raw.profileFft.length === NOISE_BANDS) {
+            noiseState.profileFft = raw.profileFft.map((v) => clamp(Math.round(Number(v) || 0), 0, 255));
+          }
+          if (typeof raw.floorWave === 'number' && Number.isFinite(raw.floorWave)) {
+            noiseState.floorWave = clamp(raw.floorWave, 0, 1);
+          }
+        } catch (_) {}
+      }
+
+      function saveNoiseState() {
+        try {
+          localStorage.setItem(NOISE_STORAGE_KEY, JSON.stringify({
+            enabled: noiseState.enabled,
+            strength: noiseState.strength,
+            profileFft: noiseState.profileFft,
+            floorWave: noiseState.floorWave
+          }));
+        } catch (_) {}
+      }
+
+      // =========================================
+      // Base Noise Offset (Calibration & Subtraction)
+      // =========================================
+      function applyFftNoiseOffset(targetArray, sampleRate) {
+        if (!noiseState.enabled || !noiseState.profileFft || noiseState.strength <= 0) return;
+        const binCount = targetArray.length;
+        const nyquist = (sampleRate || 48000) / 2;
+        const profile = noiseState.profileFft;
+        const str = noiseState.strength;
+
+        for (let b = 0; b < binCount; b++) {
+          const freq = (b / binCount) * nyquist;
+          if (freq < 20) continue;
+          const logF = Math.log10(Math.min(20000, freq));
+          const pos = clamp(((logF - NOISE_LOG_MIN) / NOISE_LOG_RANGE) * (NOISE_BANDS - 1), 0, NOISE_BANDS - 1);
+          const i0 = Math.floor(pos);
+          const i1 = Math.min(NOISE_BANDS - 1, i0 + 1);
+          const frac = pos - i0;
+          const floor = (profile[i0] + (profile[i1] - profile[i0]) * frac) * str;
+          const next = targetArray[b] - floor;
+          targetArray[b] = next > 0 ? Math.round(next) : 0;
+        }
+      }
+
+      function applyWaveNoiseOffset(targetArray) {
+        if (!noiseState.enabled || noiseState.floorWave <= 0 || noiseState.strength <= 0) return;
+        const gate = noiseState.floorWave * noiseState.strength;
+        for (let i = 0; i < targetArray.length; i++) {
+          const s = targetArray[i];
+          const mag = Math.abs(s);
+          targetArray[i] = mag <= gate ? 0 : Math.sign(s) * (mag - gate);
+        }
+      }
+
+      function startNoiseCalibration() {
+        if (noiseState.calibrating || !analyser || !audioCtx) return;
+
+        const sampleRate = audioCtx.sampleRate || 48000;
+        const nyquist = sampleRate / 2;
+        const binCount = analyser.frequencyBinCount;
+        const rawFftBuf = new Uint8Array(binCount);
+        const rawTimeBuf = new Float32Array(analyser.fftSize);
+        const fftAccum = new Float64Array(NOISE_BANDS);
+        let waveAccum = 0;
+        let frames = 0;
+        const startMs = performance.now();
+
+        noiseState.calibrating = true;
+        btnNoiseCalibrate.classList.add('is-calibrating');
+        btnNoiseCalibrate.textContent = 'Measuring... 0%';
+        noiseCalibStatus.textContent = 'Measuring...';
+        noiseCalibStatus.style.color = '#fbbf24';
+
+        function step(nowMs) {
+          if (!noiseState.calibrating) return;
+          if (!analyser) {
+            noiseState.calibrating = false;
+            syncAllUI();
+            return;
+          }
+
+          analyser.getByteFrequencyData(rawFftBuf);
+          for (let band = 0; band < NOISE_BANDS; band++) {
+            const f0 = Math.pow(10, NOISE_LOG_MIN + (band / NOISE_BANDS) * NOISE_LOG_RANGE);
+            const f1 = Math.pow(10, NOISE_LOG_MIN + ((band + 1) / NOISE_BANDS) * NOISE_LOG_RANGE);
+            const b0 = clamp(Math.floor((f0 / nyquist) * binCount), 0, binCount - 1);
+            const b1 = clamp(Math.ceil((f1 / nyquist) * binCount), b0, binCount - 1);
+            let sum = 0;
+            let cnt = 0;
+            for (let k = b0; k <= b1; k++) {
+              sum += rawFftBuf[k];
+              cnt++;
+            }
+            fftAccum[band] += cnt > 0 ? sum / cnt : 0;
+          }
+
+          analyser.getFloatTimeDomainData(rawTimeBuf);
+          let sqSum = 0;
+          for (let i = 0; i < rawTimeBuf.length; i++) sqSum += rawTimeBuf[i] * rawTimeBuf[i];
+          waveAccum += Math.sqrt(sqSum / Math.max(1, rawTimeBuf.length));
+          frames++;
+
+          const elapsed = nowMs - startMs;
+          const pct = clamp(Math.round((elapsed / NOISE_CALIB_MS) * 100), 0, 100);
+          btnNoiseCalibrate.textContent = `Measuring... ${pct}%`;
+
+          if (elapsed >= NOISE_CALIB_MS) {
+            noiseState.calibrating = false;
+            const denom = Math.max(1, frames);
+            const profile = new Array(NOISE_BANDS);
+            for (let band = 0; band < NOISE_BANDS; band++) {
+              profile[band] = clamp(Math.round((fftAccum[band] / denom) * 1.12), 0, 255);
+            }
+            noiseState.profileFft = profile;
+            noiseState.floorWave = clamp((waveAccum / denom) * 1.6, 0, 1);
+            noiseState.enabled = true;
+            saveNoiseState();
+            syncAllUI();
+            scheduleUIHide();
+            return;
+          }
+          requestAnimationFrame(step);
         }
 
-        window.addEventListener('resize', resizeCanvas);
-        resizeCanvas();
+        requestAnimationFrame(step);
+      }
 
-        /**
-         * AudioContext と AnalyserNode の初期化
-         */
-        function initAudioContext() {
-            if (!audioCtx) {
-                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-                audioCtx = new AudioContextClass();
-            }
-            if (audioCtx.state === 'suspended') {
-                audioCtx.resume();
-            }
+      // =========================================
+      // Canvas Resize (Width-referenced + ResizeObserver + Fullscreen)
+      // =========================================
+      function resizeCanvas() {
+        const rect = stageWrap.getBoundingClientRect();
+        const nextW = Math.max(1, Math.round(rect.width || document.documentElement.clientWidth || window.innerWidth));
+        const nextH = Math.max(1, Math.round(rect.height || document.documentElement.clientHeight || window.innerHeight));
+        const nextDpr = Math.min(window.devicePixelRatio || 1, 3);
 
-            if (!analyser) {
-                analyser = audioCtx.createAnalyser();
-                analyser.fftSize = config.fftSize;
-                analyser.smoothingTimeConstant = config.smoothModes[config.smoothIndex].analyserSmooth;
-                analyser.minDecibels = config.minDecibels;
-                analyser.maxDecibels = config.maxDecibels;
-                frequencyData = new Uint8Array(analyser.frequencyBinCount);
-                smoothedBins = new Float32Array(analyser.frequencyBinCount);
-            }
+        if (nextW === width && nextH === height && nextDpr === dpr) return;
+        width = nextW;
+        height = nextH;
+        dpr = nextDpr;
+
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      document.addEventListener('fullscreenchange', resizeCanvas);
+      document.addEventListener('webkitfullscreenchange', resizeCanvas);
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => resizeCanvas());
+        ro.observe(stageWrap);
+      }
+      resizeCanvas();
+
+      // =========================================
+      // Audio Initialization & Microphone Selection
+      // =========================================
+      async function refreshMicDevices() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const inputs = devices.filter((d) => d.kind === 'audioinput');
+          const prevVal = params.deviceId || '';
+          selMicDevice.innerHTML = '';
+
+          const defOpt = document.createElement('option');
+          defOpt.value = '';
+          defOpt.textContent = 'Default Microphone';
+          selMicDevice.appendChild(defOpt);
+
+          let foundSelected = prevVal === '';
+          inputs.forEach((dev, idx) => {
+            if (!dev.deviceId) return;
+            const opt = document.createElement('option');
+            opt.value = dev.deviceId;
+            opt.textContent = dev.label || `Microphone ${idx + 1}`;
+            if (dev.deviceId === prevVal) foundSelected = true;
+            selMicDevice.appendChild(opt);
+          });
+
+          selMicDevice.value = foundSelected ? prevVal : '';
+          if (!foundSelected) {
+            params.deviceId = '';
+            saveParams();
+          }
+        } catch (_) {}
+      }
+
+      async function initAudioContext() {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
         }
-
-        /**
-         * マイク入力の開始
-         */
-        async function startMicrophone() {
-            try {
-                errorMsg.classList.add('hidden');
-                initAudioContext();
-
-                if (mediaStream) {
-                    mediaStream.getTracks().forEach(track => track.stop());
-                }
-
-                const constraints = {
-                    audio: {
-                        echoCancellation: false,
-                        noiseSuppression: false,
-                        autoGainControl: false
-                    }
-                };
-
-                mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
-                sourceNode = audioCtx.createMediaStreamSource(mediaStream);
-                sourceNode.connect(analyser);
-
-                statusText.textContent = '24Hz — 18kHz';
-                onStartSuccess();
-            } catch (err) {
-                console.error('Microphone access error:', err);
-                errorMsg.textContent = 'マイクへのアクセスを許可してください';
-                errorMsg.classList.remove('hidden');
-            }
+        if (audioCtx.state === 'suspended') {
+          await audioCtx.resume();
         }
+        if (!analyser) {
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 8192;
+          analyser.smoothingTimeConstant = SMOOTH_MODES[params.smoothIndex].analyserSmooth;
+          analyser.minDecibels = -95;
+          analyser.maxDecibels = -15;
+          freqData = new Uint8Array(analyser.frequencyBinCount);
+          timeData = new Float32Array(analyser.fftSize);
+          smoothedBins = new Float32Array(analyser.frequencyBinCount);
+        }
+      }
 
-        /**
-         * 開始成功時のUI遷移と描画ループ起動
-         */
-        function onStartSuccess() {
+      async function startMicrophone(requestedDeviceId) {
+        try {
+          errorMsg.classList.add('hidden');
+          await initAudioContext();
+
+          if (sourceNode) {
+            try { sourceNode.disconnect(); } catch (_) {}
+            sourceNode = null;
+          }
+          if (mediaStream) {
+            mediaStream.getTracks().forEach((t) => t.stop());
+            mediaStream = null;
+          }
+
+          const deviceId = typeof requestedDeviceId === 'string' ? requestedDeviceId : params.deviceId;
+          const audioConstraints = {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          };
+          if (deviceId) {
+            audioConstraints.deviceId = { exact: deviceId };
+          }
+
+          try {
+            mediaStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+          } catch (exactErr) {
+            if (deviceId) {
+              // Saved device unavailable; fallback to default mic
+              params.deviceId = '';
+              saveParams();
+              delete audioConstraints.deviceId;
+              mediaStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+            } else {
+              throw exactErr;
+            }
+          }
+
+          sourceNode = audioCtx.createMediaStreamSource(mediaStream);
+          sourceNode.connect(analyser);
+
+          await refreshMicDevices();
+
+          if (!startOverlay.classList.contains('hidden')) {
             startOverlay.style.opacity = '0';
-            setTimeout(() => {
-                startOverlay.classList.add('hidden');
-            }, 500);
+            setTimeout(() => startOverlay.classList.add('hidden'), 500);
+          }
 
-            showUIControls();
+          showUIControls();
+          syncAllUI();
 
-            if (!isRunning) {
-                isRunning = true;
-                requestAnimationFrame(render);
-            }
-        }
-
-        /**
-         * Catmull-Rom スプライン補間関数
-         * 4つの制御点 (p0, p1, p2, p3) と補間位置 t (0.0 ~ 1.0) から滑らかな値を算出
-         * 低音域のFFTビン間のカクつきを完全に解消し、自然な曲線を作る
-         */
-        function catmullRom(p0, p1, p2, p3, t) {
-            const t2 = t * t;
-            const t3 = t2 * t;
-            return 0.5 * (
-                (2 * p1) +
-                (-p0 + p2) * t +
-                (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
-                (-p0 + 3 * p1 - 3 * p2 + p3) * t3
-            );
-        }
-
-        /**
-         * メイン描画ループ
-         */
-        function render() {
-            if (!isRunning) return;
+          if (!isRunning) {
+            isRunning = true;
             requestAnimationFrame(render);
+          }
+        } catch (err) {
+          console.error('Microphone access error:', err);
+          errorMsg.textContent = 'マイクへのアクセスを許可してください';
+          errorMsg.classList.remove('hidden');
+        }
+      }
 
-            if (!analyser || !frequencyData || !smoothedBins) return;
+      if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+        navigator.mediaDevices.addEventListener('devicechange', refreshMicDevices);
+      }
 
-            // 1. 残像（トレイル）効果のための半透明黒レイヤー描画
-            const trailAlpha = config.trailModes[config.trailIndex].alpha;
-            ctx.fillStyle = `rgba(0, 0, 0, ${trailAlpha})`;
-            ctx.fillRect(0, 0, width, height);
-
-            // 2. 最新のFFT周波数データを取得し、時間平均（EMA）を適用
-            analyser.getByteFrequencyData(frequencyData);
-            const lerpFactor = config.smoothModes[config.smoothIndex].frameLerp;
-            const binCount = analyser.frequencyBinCount;
-
-            for (let b = 0; b < binCount; b++) {
-                const target = frequencyData[b];
-                smoothedBins[b] += (target - smoothedBins[b]) * lerpFactor;
-            }
-
-            const sampleRate = audioCtx.sampleRate;
-            const nyquist = sampleRate / 2;
-
-            // 表示範囲の周波数（対数スケール計算用）
-            const logMin = Math.log10(config.minFreq);
-            const logMax = Math.log10(config.maxFreq);
-            const logRange = logMax - logMin;
-
-            // レイアウト余白
-            const padX = Math.max(16, width * 0.04);
-            const padTop = Math.max(40, height * 0.12);
-            const padBottom = Math.max(48, height * 0.14);
-            const drawWidth = width - padX * 2;
-            const drawHeight = height - padTop - padBottom;
-
-            // ベースライン（無音時の極細ガイドライン）
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
-            ctx.fillRect(padX, height - padBottom + 4, drawWidth, 0.5);
-
-            // ドット密度設定の取得
-            const density = config.densityModes[config.densityIndex];
-            const numDots = Math.floor(drawWidth / density.stepPx);
-            const dotSize = density.dotSize;
-
-            // 3. 横軸（対数周波数）に沿って頂点ドットを描画
-            for (let i = 0; i <= numDots; i++) {
-                const ratio = i / numDots;
-                const x = padX + ratio * drawWidth;
-
-                // 現在のX座標に対応する周波数(Hz)を対数スケールから逆算
-                const freq = Math.pow(10, logMin + ratio * logRange);
-
-                // 周波数に対応するFFT配列のインデックス（浮動小数点）
-                const exactIndex = (freq / nyquist) * binCount;
-                const idx1 = Math.floor(exactIndex);
-                const frac = exactIndex - idx1;
-
-                // 前後4点のビンを取得してCatmull-Romスプライン補間（低域の段差を滑らかな曲線に）
-                const idx0 = Math.max(0, idx1 - 1);
-                const idx2 = Math.min(binCount - 1, idx1 + 1);
-                const idx3 = Math.min(binCount - 1, idx1 + 2);
-
-                let amplitude = 0;
-                if (idx1 < binCount) {
-                    const p0 = smoothedBins[idx0];
-                    const p1 = smoothedBins[idx1];
-                    const p2 = smoothedBins[idx2];
-                    const p3 = smoothedBins[idx3];
-                    amplitude = Math.max(0, Math.min(255, catmullRom(p0, p1, p2, p3, frac)));
-                }
-
-                // 高音域で1ドット内に複数のビンが含まれる場合は、帯域内の最大値とブレンドして滑らかさと反応を両立
-                if (i < numDots) {
-                    const nextFreq = Math.pow(10, logMin + ((i + 1) / numDots) * logRange);
-                    const nextIndex = Math.min(binCount - 1, Math.floor((nextFreq / nyquist) * binCount));
-                    if (nextIndex > idx1 + 1) {
-                        let maxBin = amplitude;
-                        for (let b = idx1 + 1; b <= nextIndex; b++) {
-                            if (smoothedBins[b] > maxBin) {
-                                maxBin = smoothedBins[b];
-                            }
-                        }
-                        amplitude = amplitude * 0.35 + maxBin * 0.65;
-                    }
-                }
-
-                // 音量値 (0 ~ 255) を正規化 (0.0 ~ 1.0)
-                const normAmp = amplitude / 255;
-
-                // 頂点Y座標の計算（下から上へ伸びる）
-                const y = (height - padBottom) - (normAmp * drawHeight);
-
-                // 音量に応じてドットの輝度・サイズを微調整
-                if (normAmp > 0.008) {
-                    const alpha = Math.min(1, 0.25 + normAmp * 0.85);
-                    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
-                    
-                    const currentSize = normAmp > 0.7 ? dotSize * 1.3 : dotSize;
-                    ctx.fillRect(
-                        x - currentSize * 0.5,
-                        y - currentSize * 0.5,
-                        currentSize,
-                        currentSize
-                    );
-                } else {
-                    // 無音時はベースライン上に微細なドットを配置
-                    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-                    ctx.fillRect(x - 0.5, (height - padBottom) - 0.5, 1, 1);
-                }
-            }
+      // =========================================
+      // Waveform Ring Buffer (Up to 5.0s)
+      // =========================================
+      function pushToWaveRing(samples, sampleRate, nowMs) {
+        const ringLen = Math.max(8192, Math.ceil((WAVE_MAX_MS / 1000) * sampleRate));
+        if (!waveRingBuf || waveRingBuf.length !== ringLen || waveRingSampleRate !== sampleRate) {
+          waveRingBuf = new Float32Array(ringLen);
+          waveRingWritePos = 0;
+          waveRingSampleRate = sampleRate;
+          lastWavePushMs = nowMs;
         }
 
-        /**
-         * UIコントロールの自動フェード表示/非表示制御
-         */
-        function showUIControls() {
-            controls.classList.remove('ui-hidden');
-            statusBadge.classList.remove('ui-hidden');
+        const dtMs = clamp(nowMs - lastWavePushMs, 1, 100);
+        lastWavePushMs = nowMs;
+        const newCount = clamp(Math.round((dtMs / 1000) * sampleRate), 1, samples.length);
+        const srcStart = samples.length - newCount;
 
-            if (uiTimeout) clearTimeout(uiTimeout);
-            uiTimeout = setTimeout(() => {
-                controls.classList.add('ui-hidden');
-                statusBadge.classList.add('ui-hidden');
-            }, 3500);
+        for (let i = 0; i < newCount; i++) {
+          waveRingBuf[waveRingWritePos] = samples[srcStart + i];
+          waveRingWritePos++;
+          if (waveRingWritePos >= ringLen) waveRingWritePos = 0;
+        }
+      }
+
+      // =========================================
+      // Main Render Loop (Width-referenced Scaling)
+      // =========================================
+      function updateMeter(levelPct, nowMs) {
+        if (!settingsOpen || nowMs - lastMeterUpdateMs < 50) return;
+        lastMeterUpdateMs = nowMs;
+        const pct = Math.round(clamp(levelPct, 0, 100));
+        meterFill.style.width = `${pct}%`;
+        valInputLevel.textContent = `${pct}%`;
+      }
+
+      function render(nowMs) {
+        if (!isRunning) return;
+        requestAnimationFrame(render);
+
+        if (width <= 0 || height <= 0 || !analyser || !audioCtx) return;
+
+        // 1. Trail fade layer
+        const trailAlpha = TRAIL_MODES[params.trailIndex].alpha;
+        ctx.fillStyle = `rgba(0, 0, 0, ${trailAlpha})`;
+        ctx.fillRect(0, 0, width, height);
+
+        const ts = nowMs || performance.now();
+
+        if (params.displayMode === 'waveform') {
+          renderWaveform(ts);
+          return;
         }
 
-        // 画面タップ・クリックでコントロールを再表示
-        window.addEventListener('pointerdown', () => {
-            if (!startOverlay.classList.contains('hidden')) return;
-            showUIControls();
-        });
+        // 2. FFT frequency data + ambient noise offset + EMA smoothing
+        const sampleRate = audioCtx.sampleRate || 48000;
+        const nyquist = sampleRate / 2;
+        const binCount = analyser.frequencyBinCount;
 
-        /**
-         * ダブルクリック / ダブルタップで全画面（フルスクリーン）切り替え
-         */
-        function toggleFullScreen() {
-            const doc = window.document;
-            const docEl = doc.documentElement;
+        analyser.getByteFrequencyData(freqData);
+        applyFftNoiseOffset(freqData, sampleRate);
 
-            const requestFullScreen = docEl.requestFullscreen || docEl.mozRequestFullScreen || docEl.webkitRequestFullScreen || docEl.msRequestFullscreen;
-            const cancelFullScreen = doc.exitFullscreen || doc.mozCancelFullScreen || doc.webkitExitFullscreen || doc.msExitFullscreen;
-
-            if (!doc.fullscreenElement && !doc.mozFullScreenElement && !doc.webkitFullscreenElement && !doc.msFullscreenElement) {
-                if (requestFullScreen) {
-                    requestFullScreen.call(docEl).catch(() => {});
-                }
-            } else {
-                if (cancelFullScreen) {
-                    cancelFullScreen.call(doc).catch(() => {});
-                }
-            }
+        const lerpFactor = SMOOTH_MODES[params.smoothIndex].frameLerp;
+        let peakVal = 0;
+        for (let b = 0; b < binCount; b++) {
+          const target = freqData[b];
+          const next = smoothedBins[b] + (target - smoothedBins[b]) * lerpFactor;
+          smoothedBins[b] = next;
+          if (next > peakVal) peakVal = next;
         }
 
-        // PCブラウザ向けダブルクリックイベント
-        canvas.addEventListener('dblclick', (e) => {
-            e.preventDefault();
-            toggleFullScreen();
-        });
+        updateMeter((peakVal / 255) * params.inputGain * 100, ts);
 
-        // スマホブラウザ向けダブルタップ判定
-        let lastTapTime = 0;
-        canvas.addEventListener('touchend', (e) => {
-            const currentTime = new Date().getTime();
-            const tapLength = currentTime - lastTapTime;
-            if (tapLength < 300 && tapLength > 0) {
-                e.preventDefault();
-                toggleFullScreen();
-                lastTapTime = 0;
-            } else {
-                lastTapTime = currentTime;
+        // 3. Width-referenced layout (consistent proportions across aspect ratios)
+        const REF_W = 1280;
+        const widthScale = width / REF_W;
+        const padX = Math.max(12, width * 0.04);
+        const drawWidth = Math.max(16, width - padX * 2);
+
+        const refStageH = Math.min(height, width * (9 / 16));
+        const padTop = Math.max(14, refStageH * 0.12);
+        const padBottom = Math.max(16, refStageH * 0.14);
+        const drawHeight = Math.max(24, (refStageH - padTop - padBottom) * params.ampScale);
+        const baselineY = Math.round(height * 0.5 + (refStageH * 0.5 - padBottom));
+
+        const r = dotRgb.r;
+        const g = dotRgb.g;
+        const b = dotRgb.b;
+
+        if (params.showBaseline) {
+          const lineThick = Math.max(0.5, 0.75 * widthScale);
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.045)`;
+          ctx.fillRect(padX, baselineY + Math.max(2, 4 * widthScale), drawWidth, lineThick);
+        }
+
+        const logMin = Math.log10(params.minFreq);
+        const logMax = Math.log10(params.maxFreq);
+        const logRange = Math.max(0.01, logMax - logMin);
+
+        const density = DENSITY_MODES[params.densityIndex];
+        const numDots = Math.max(24, Math.floor((REF_W * 0.92) / density.stepRef));
+        const dotSize = Math.max(0.8, density.dotRef * params.dotScale * Math.max(0.45, widthScale));
+        const idleDotSize = Math.max(0.75, 1.0 * Math.max(0.55, widthScale));
+        const gainMul = params.inputGain;
+
+        for (let i = 0; i <= numDots; i++) {
+          const ratio = i / numDots;
+          const x = padX + ratio * drawWidth;
+
+          const freq = Math.pow(10, logMin + ratio * logRange);
+          const exactIndex = (freq / nyquist) * binCount;
+          const idx1 = Math.floor(exactIndex);
+          const frac = exactIndex - idx1;
+
+          const idx0 = Math.max(0, idx1 - 1);
+          const idx2 = Math.min(binCount - 1, idx1 + 1);
+          const idx3 = Math.min(binCount - 1, idx1 + 2);
+
+          let amplitude = 0;
+          if (idx1 < binCount) {
+            amplitude = clamp(
+              catmullRom(smoothedBins[idx0], smoothedBins[idx1], smoothedBins[idx2], smoothedBins[idx3], frac),
+              0,
+              255
+            );
+          }
+
+          if (i < numDots) {
+            const nextFreq = Math.pow(10, logMin + ((i + 1) / numDots) * logRange);
+            const nextIndex = Math.min(binCount - 1, Math.floor((nextFreq / nyquist) * binCount));
+            if (nextIndex > idx1 + 1) {
+              let maxBin = amplitude;
+              for (let k = idx1 + 1; k <= nextIndex; k++) {
+                if (smoothedBins[k] > maxBin) maxBin = smoothedBins[k];
+              }
+              amplitude = amplitude * 0.35 + maxBin * 0.65;
             }
+          }
+
+          const normAmp = clamp((amplitude / 255) * gainMul, 0, 1);
+          const y = baselineY - normAmp * drawHeight;
+
+          if (normAmp > 0.008) {
+            const alpha = Math.min(1, 0.25 + normAmp * 0.85);
+            ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+            const currentSize = normAmp > 0.7 ? dotSize * 1.3 : dotSize;
+            ctx.fillRect(
+              x - currentSize * 0.5,
+              y - currentSize * 0.5,
+              currentSize,
+              currentSize
+            );
+          } else if (params.showBaseline) {
+            ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.14)`;
+            ctx.fillRect(
+              x - idleDotSize * 0.5,
+              baselineY - idleDotSize * 0.5,
+              idleDotSize,
+              idleDotSize
+            );
+          }
+        }
+      }
+
+      // =========================================
+      // Waveform Mode Rendering (5ms - 5.0s)
+      // =========================================
+      function renderWaveform(nowMs) {
+        const sampleRate = audioCtx.sampleRate || 48000;
+        analyser.getFloatTimeDomainData(timeData);
+        applyWaveNoiseOffset(timeData);
+
+        const totalSamples = timeData.length;
+        pushToWaveRing(timeData, sampleRate, nowMs);
+
+        let peakAbs = 0;
+        for (let i = 0; i < totalSamples; i++) {
+          const a = Math.abs(timeData[i]);
+          if (a > peakAbs) peakAbs = a;
+        }
+        updateMeter(peakAbs * params.inputGain * params.waveAmpScale * 100, nowMs);
+
+        const REF_W = 1280;
+        const widthScale = width / REF_W;
+        const padX = Math.max(12, width * 0.04);
+        const drawWidth = Math.max(16, width - padX * 2);
+
+        const refStageH = Math.min(height, width * (9 / 16));
+        const centerY = Math.round(height * 0.5);
+        const maxHalfHeight = Math.max(20, refStageH * 0.40 * params.ampScale);
+
+        const r = dotRgb.r;
+        const g = dotRgb.g;
+        const b = dotRgb.b;
+
+        if (params.showBaseline) {
+          const lineThick = Math.max(0.5, 0.75 * widthScale);
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.045)`;
+          ctx.fillRect(padX, centerY - lineThick * 0.5, drawWidth, lineThick);
+        }
+
+        const density = DENSITY_MODES[params.densityIndex];
+        const numDots = Math.max(32, Math.floor((REF_W * 0.92) / density.stepRef));
+        const dotSize = Math.max(0.8, density.dotRef * params.dotScale * Math.max(0.45, widthScale));
+        const idleDotSize = Math.max(0.75, 1.0 * Math.max(0.55, widthScale));
+        const totalGain = params.inputGain * params.waveAmpScale;
+
+        const requestedSamples = Math.max(32, Math.round((params.waveTimeWindowMs / 1000) * sampleRate));
+        const useLongRing = requestedSamples > totalSamples && waveRingBuf;
+
+        if (!useLongRing) {
+          // Short window: direct buffer with optional rising zero-cross trigger
+          const samplesToShow = clamp(requestedSamples, 32, totalSamples);
+          let startIdx = 0;
+          if (params.waveTrigger && peakAbs > 0.005) {
+            const maxSearch = Math.max(0, totalSamples - samplesToShow);
+            if (maxSearch > 2) {
+              const searchLimit = Math.min(maxSearch, Math.floor(totalSamples * 0.5));
+              for (let i = 1; i < searchLimit; i++) {
+                if (timeData[i - 1] <= 0 && timeData[i] > 0) {
+                  startIdx = i;
+                  break;
+                }
+              }
+            }
+          }
+
+          for (let i = 0; i <= numDots; i++) {
+            const ratio = i / numDots;
+            const x = padX + ratio * drawWidth;
+
+            const exactPos = startIdx + ratio * (samplesToShow - 1);
+            const idx0 = Math.floor(exactPos);
+            const idx1 = Math.min(totalSamples - 1, idx0 + 1);
+            const frac = exactPos - idx0;
+            const rawSample = timeData[idx0] + (timeData[idx1] - timeData[idx0]) * frac;
+
+            const scaled = clamp(rawSample * totalGain, -1, 1);
+            const absVal = Math.abs(scaled);
+            const y = centerY - scaled * maxHalfHeight;
+
+            if (absVal > 0.006) {
+              const alpha = Math.min(1, 0.30 + absVal * 0.75);
+              ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+              const currentSize = absVal > 0.65 ? dotSize * 1.3 : dotSize;
+              ctx.fillRect(x - currentSize * 0.5, y - currentSize * 0.5, currentSize, currentSize);
+            } else if (params.showBaseline) {
+              ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.14)`;
+              ctx.fillRect(x - idleDotSize * 0.5, centerY - idleDotSize * 0.5, idleDotSize, idleDotSize);
+            }
+          }
+        } else {
+          // Long window (up to 5.0s): ring buffer with signed peak per dot
+          const ringLen = waveRingBuf.length;
+          const samplesToShow = clamp(requestedSamples, 32, ringLen);
+          const ringStart = (waveRingWritePos - samplesToShow + ringLen) % ringLen;
+          const samplesPerDot = samplesToShow / (numDots + 1);
+          const stride = Math.max(1, Math.floor(samplesPerDot / 12));
+
+          for (let i = 0; i <= numDots; i++) {
+            const ratio = i / numDots;
+            const x = padX + ratio * drawWidth;
+            const segStart = Math.floor(i * samplesPerDot);
+            const segEnd = Math.min(samplesToShow - 1, Math.max(segStart, Math.floor((i + 1) * samplesPerDot)));
+
+            let peakSample = 0;
+            let peakMag = 0;
+            for (let s = segStart; s <= segEnd; s += stride) {
+              const val = waveRingBuf[(ringStart + s) % ringLen];
+              const mag = Math.abs(val);
+              if (mag > peakMag) {
+                peakMag = mag;
+                peakSample = val;
+              }
+            }
+
+            const scaled = clamp(peakSample * totalGain, -1, 1);
+            const absVal = Math.abs(scaled);
+            const y = centerY - scaled * maxHalfHeight;
+
+            if (absVal > 0.006) {
+              const alpha = Math.min(1, 0.30 + absVal * 0.75);
+              ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+              const currentSize = absVal > 0.65 ? dotSize * 1.3 : dotSize;
+              ctx.fillRect(x - currentSize * 0.5, y - currentSize * 0.5, currentSize, currentSize);
+            } else if (params.showBaseline) {
+              ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.14)`;
+              ctx.fillRect(x - idleDotSize * 0.5, centerY - idleDotSize * 0.5, idleDotSize, idleDotSize);
+            }
+          }
+        }
+      }
+
+      // =========================================
+      // UI Construction & Synchronization
+      // =========================================
+      function buildSegmentButtons(container, items, getIdx, onSelect) {
+        container.innerHTML = '';
+        items.forEach((item, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'seg-btn' + (idx === getIdx() ? ' is-active' : '');
+          btn.textContent = item.label;
+          btn.addEventListener('click', () => onSelect(idx));
+          container.appendChild(btn);
+        });
+      }
+
+      function updateSegmentActive(container, activeIdx) {
+        Array.from(container.children).forEach((el, idx) => {
+          el.classList.toggle('is-active', idx === activeIdx);
+        });
+      }
+
+      function syncAllUI() {
+        const modeIdx = Math.max(0, DISPLAY_MODES.findIndex((m) => m.id === params.displayMode));
+        const modeObj = DISPLAY_MODES[modeIdx] || DISPLAY_MODES[0];
+        const isWaveform = params.displayMode === 'waveform';
+        const smoothLabel = SMOOTH_MODES[params.smoothIndex].label;
+        const trailLabel = TRAIL_MODES[params.trailIndex].label;
+        const densityLabel = DENSITY_MODES[params.densityIndex].label;
+        const hasNoiseProfile = Boolean(noiseState.profileFft && noiseState.profileFft.length === NOISE_BANDS);
+        const noiseActive = Boolean(noiseState.enabled && hasNoiseProfile && noiseState.strength > 0);
+
+        const freqRangeStr = `${formatFreq(params.minFreq)} — ${formatFreq(params.maxFreq)}`;
+        const waveRangeStr = `WAVE · ${formatTimeWindow(params.waveTimeWindowMs)} · ${params.waveAmpScale.toFixed(1)}x`;
+        const baseStatus = isWaveform ? waveRangeStr : freqRangeStr;
+
+        // Status badge & floating pill
+        statusDot.style.background = params.dotColor;
+        statusText.textContent = noiseActive ? `${baseStatus} · NOISE CUT` : baseStatus;
+
+        btnDisplayMode.textContent = `MODE: ${modeObj.short}`;
+        btnSmooth.textContent = `SMOOTH: ${smoothLabel}`;
+        btnSmooth.classList.toggle('hidden', isWaveform);
+        divSmooth.classList.toggle('hidden', isWaveform);
+        btnTrail.textContent = `TRAIL: ${trailLabel}`;
+        btnDensity.textContent = `DENSITY: ${densityLabel}`;
+        btnToggleSettings.classList.toggle('is-active', settingsOpen);
+        btnToggleSettings.setAttribute('aria-expanded', String(settingsOpen));
+
+        // Settings drawer
+        valDisplayMode.textContent = modeObj.label;
+        updateSegmentActive(segDisplayMode, modeIdx);
+        secFftRange.classList.toggle('hidden', isWaveform);
+        secWaveSettings.classList.toggle('hidden', !isWaveform);
+        smoothFieldBlock.classList.toggle('hidden', isWaveform);
+
+        rngInputGain.value = String(Math.round(params.inputGain * 100));
+        valInputGain.textContent = `${params.inputGain.toFixed(2).replace(/\.00$/, '.0')}x`;
+        rngAmpScale.value = String(Math.round(params.ampScale * 100));
+        valAmpScale.textContent = `${Math.round(params.ampScale * 100)}%`;
+
+        // Noise offset UI
+        if (!noiseState.calibrating) {
+          btnNoiseCalibrate.classList.remove('is-calibrating');
+          btnNoiseCalibrate.textContent = hasNoiseProfile ? 'Re-measure (2.5s)' : 'Measure (2.5s)';
+          if (!hasNoiseProfile) {
+            noiseCalibStatus.textContent = 'Not measured';
+            noiseCalibStatus.style.color = '#64748b';
+          } else if (noiseState.enabled) {
+            noiseCalibStatus.textContent = 'Active';
+            noiseCalibStatus.style.color = '#34d399';
+          } else {
+            noiseCalibStatus.textContent = 'Ready (OFF)';
+            noiseCalibStatus.style.color = '#94a3b8';
+          }
+        }
+        btnToggleNoiseOffset.textContent = noiseState.enabled && hasNoiseProfile ? 'ON' : 'OFF';
+        btnToggleNoiseOffset.classList.toggle('is-active', noiseState.enabled && hasNoiseProfile);
+        rngNoiseStrength.value = String(Math.round(noiseState.strength * 100));
+        valNoiseStrength.textContent = `${Math.round(noiseState.strength * 100)}%`;
+
+        // FFT Range
+        rngMinFreq.value = String(params.minFreq);
+        valMinFreq.textContent = `${params.minFreq} Hz`;
+        rngMaxFreq.value = String(params.maxFreq);
+        valMaxFreq.textContent = `${(params.maxFreq / 1000).toFixed(1)} kHz`;
+
+        // Waveform Settings
+        rngWaveTimeWindow.value = String(waveMsToSlider(params.waveTimeWindowMs));
+        valWaveTimeWindow.textContent = formatTimeWindow(params.waveTimeWindowMs);
+        rngWaveAmpScale.value = String(Math.round(params.waveAmpScale * 100));
+        valWaveAmpScale.textContent = `${params.waveAmpScale.toFixed(1)}x`;
+        btnToggleWaveTrigger.textContent = params.waveTrigger ? 'ON' : 'OFF';
+        btnToggleWaveTrigger.classList.toggle('is-active', params.waveTrigger);
+
+        // Motion & Dots
+        valSmooth.textContent = smoothLabel;
+        updateSegmentActive(segSmooth, params.smoothIndex);
+        valTrail.textContent = trailLabel;
+        updateSegmentActive(segTrail, params.trailIndex);
+        btnToggleBaseline.textContent = params.showBaseline ? 'ON' : 'OFF';
+        btnToggleBaseline.classList.toggle('is-active', params.showBaseline);
+
+        valDensity.textContent = densityLabel;
+        updateSegmentActive(segDensity, params.densityIndex);
+        rngDotScale.value = String(Math.round(params.dotScale * 100));
+        valDotScale.textContent = `${params.dotScale.toFixed(1)}x`;
+
+        inpDotColor.value = params.dotColor;
+        valDotColor.textContent = params.dotColor.toUpperCase();
+        colorSwatches.querySelectorAll('.color-swatch').forEach((sw) => {
+          const c = (sw.getAttribute('data-color') || '').toLowerCase();
+          sw.classList.toggle('is-active', c === params.dotColor);
+        });
+      }
+
+      // =========================================
+      // Auto-hide HUD & Settings Drawer Visibility
+      // =========================================
+      function scheduleUIHide() {
+        if (uiTimeout) clearTimeout(uiTimeout);
+        if (settingsOpen || isHoveringControls || noiseState.calibrating) return;
+        uiTimeout = setTimeout(() => {
+          if (settingsOpen || isHoveringControls || noiseState.calibrating) return;
+          controls.classList.add('ui-hidden');
+          statusBadge.classList.add('ui-hidden');
+        }, 3500);
+      }
+
+      function showUIControls() {
+        if (!startOverlay.classList.contains('hidden')) return;
+        controls.classList.remove('ui-hidden');
+        statusBadge.classList.remove('ui-hidden');
+        scheduleUIHide();
+      }
+
+      function setSettingsOpen(nextOpen) {
+        settingsOpen = Boolean(nextOpen);
+        settingsPanel.classList.toggle('panel-closed', !settingsOpen);
+        if (settingsOpen) {
+          controls.classList.remove('ui-hidden');
+          statusBadge.classList.remove('ui-hidden');
+          if (uiTimeout) clearTimeout(uiTimeout);
+        } else {
+          scheduleUIHide();
+        }
+        syncAllUI();
+      }
+
+      function toggleFullScreen() {
+        const doc = window.document;
+        const docEl = doc.documentElement;
+        const req = docEl.requestFullscreen || docEl.mozRequestFullScreen || docEl.webkitRequestFullscreen || docEl.msRequestFullscreen;
+        const exit = doc.exitFullscreen || doc.mozCancelFullScreen || doc.webkitExitFullscreen || doc.msExitFullscreen;
+        if (!doc.fullscreenElement && !doc.mozFullScreenElement && !doc.webkitFullscreenElement && !doc.msFullscreenElement) {
+          if (req) req.call(docEl).catch(() => {});
+        } else {
+          if (exit) exit.call(doc).catch(() => {});
+        }
+      }
+
+      // =========================================
+      // Event Listeners
+      // =========================================
+      function initEvents() {
+        btnStartMic.addEventListener('click', () => startMicrophone());
+
+        // Segment button groups
+        buildSegmentButtons(
+          segDisplayMode,
+          DISPLAY_MODES,
+          () => Math.max(0, DISPLAY_MODES.findIndex((m) => m.id === params.displayMode)),
+          (idx) => {
+            params.displayMode = DISPLAY_MODES[idx].id;
+            saveParams();
+            syncAllUI();
+          }
+        );
+
+        buildSegmentButtons(segSmooth, SMOOTH_MODES, () => params.smoothIndex, (idx) => {
+          params.smoothIndex = idx;
+          if (analyser) analyser.smoothingTimeConstant = SMOOTH_MODES[idx].analyserSmooth;
+          saveParams();
+          syncAllUI();
         });
 
-        // ボタンイベント設定
-        btnStartMic.addEventListener('click', startMicrophone);
+        buildSegmentButtons(segTrail, TRAIL_MODES, () => params.trailIndex, (idx) => {
+          params.trailIndex = idx;
+          saveParams();
+          syncAllUI();
+        });
+
+        buildSegmentButtons(segDensity, DENSITY_MODES, () => params.densityIndex, (idx) => {
+          params.densityIndex = idx;
+          saveParams();
+          syncAllUI();
+        });
+
+        // Floating pill quick buttons
+        btnDisplayMode.addEventListener('click', (e) => {
+          e.stopPropagation();
+          showUIControls();
+          const curIdx = Math.max(0, DISPLAY_MODES.findIndex((m) => m.id === params.displayMode));
+          params.displayMode = DISPLAY_MODES[(curIdx + 1) % DISPLAY_MODES.length].id;
+          saveParams();
+          syncAllUI();
+        });
 
         btnSmooth.addEventListener('click', (e) => {
-            e.stopPropagation();
-            showUIControls();
-            config.smoothIndex = (config.smoothIndex + 1) % config.smoothModes.length;
-            const currentSmooth = config.smoothModes[config.smoothIndex];
-            btnSmooth.textContent = `SMOOTH: ${currentSmooth.label}`;
-            if (analyser) {
-                analyser.smoothingTimeConstant = currentSmooth.analyserSmooth;
-            }
+          e.stopPropagation();
+          showUIControls();
+          params.smoothIndex = (params.smoothIndex + 1) % SMOOTH_MODES.length;
+          if (analyser) analyser.smoothingTimeConstant = SMOOTH_MODES[params.smoothIndex].analyserSmooth;
+          saveParams();
+          syncAllUI();
         });
 
         btnTrail.addEventListener('click', (e) => {
-            e.stopPropagation();
-            showUIControls();
-            config.trailIndex = (config.trailIndex + 1) % config.trailModes.length;
-            btnTrail.textContent = `TRAIL: ${config.trailModes[config.trailIndex].label}`;
+          e.stopPropagation();
+          showUIControls();
+          params.trailIndex = (params.trailIndex + 1) % TRAIL_MODES.length;
+          saveParams();
+          syncAllUI();
         });
 
         btnDensity.addEventListener('click', (e) => {
-            e.stopPropagation();
-            showUIControls();
-            config.densityIndex = (config.densityIndex + 1) % config.densityModes.length;
-            btnDensity.textContent = `DENSITY: ${config.densityModes[config.densityIndex].label}`;
+          e.stopPropagation();
+          showUIControls();
+          params.densityIndex = (params.densityIndex + 1) % DENSITY_MODES.length;
+          saveParams();
+          syncAllUI();
         });
-    </script>
+
+        btnToggleSettings.addEventListener('click', (e) => {
+          e.stopPropagation();
+          setSettingsOpen(!settingsOpen);
+        });
+
+        btnCloseSettings.addEventListener('click', () => setSettingsOpen(false));
+        btnFullscreen.addEventListener('click', toggleFullScreen);
+
+        btnResetParams.addEventListener('click', () => {
+          const keepDeviceId = params.deviceId;
+          sanitizeParams({ ...DEFAULT_PARAMS, deviceId: keepDeviceId });
+          saveParams();
+          syncAllUI();
+        });
+
+        // Keep pill awake while hovering over controls
+        controls.addEventListener('pointerenter', () => {
+          isHoveringControls = true;
+          if (uiTimeout) clearTimeout(uiTimeout);
+        });
+        controls.addEventListener('pointerleave', () => {
+          isHoveringControls = false;
+          scheduleUIHide();
+        });
+
+        // Settings drawer controls
+        selMicDevice.addEventListener('change', () => {
+          params.deviceId = selMicDevice.value || '';
+          saveParams();
+          if (isRunning) startMicrophone(params.deviceId);
+        });
+
+        rngInputGain.addEventListener('input', () => {
+          params.inputGain = clamp(Number(rngInputGain.value) / 100, 0.2, 4.0);
+          saveParams();
+          syncAllUI();
+        });
+
+        rngAmpScale.addEventListener('input', () => {
+          params.ampScale = clamp(Number(rngAmpScale.value) / 100, 0.3, 2.0);
+          saveParams();
+          syncAllUI();
+        });
+
+        // Base noise offset
+        btnNoiseCalibrate.addEventListener('click', () => {
+          startNoiseCalibration();
+        });
+
+        btnToggleNoiseOffset.addEventListener('click', () => {
+          if (!noiseState.profileFft) {
+            startNoiseCalibration();
+            return;
+          }
+          noiseState.enabled = !noiseState.enabled;
+          saveNoiseState();
+          syncAllUI();
+        });
+
+        btnNoiseClear.addEventListener('click', () => {
+          noiseState.calibrating = false;
+          noiseState.profileFft = null;
+          noiseState.floorWave = 0;
+          noiseState.enabled = false;
+          saveNoiseState();
+          syncAllUI();
+        });
+
+        rngNoiseStrength.addEventListener('input', () => {
+          noiseState.strength = clamp(Number(rngNoiseStrength.value) / 100, 0, 2.0);
+          saveNoiseState();
+          syncAllUI();
+        });
+
+        // FFT frequency range
+        rngMinFreq.addEventListener('input', () => {
+          const v = clamp(Number(rngMinFreq.value), 20, 200);
+          params.minFreq = Math.min(v, params.maxFreq - 500);
+          saveParams();
+          syncAllUI();
+        });
+
+        rngMaxFreq.addEventListener('input', () => {
+          const v = clamp(Number(rngMaxFreq.value), 4000, 20000);
+          params.maxFreq = Math.max(v, params.minFreq + 500);
+          saveParams();
+          syncAllUI();
+        });
+
+        // Waveform controls
+        rngWaveTimeWindow.addEventListener('input', () => {
+          params.waveTimeWindowMs = sliderToWaveMs(rngWaveTimeWindow.value);
+          saveParams();
+          syncAllUI();
+        });
+
+        rngWaveAmpScale.addEventListener('input', () => {
+          params.waveAmpScale = clamp(Number(rngWaveAmpScale.value) / 100, 0.2, 5.0);
+          saveParams();
+          syncAllUI();
+        });
+
+        btnToggleWaveTrigger.addEventListener('click', () => {
+          params.waveTrigger = !params.waveTrigger;
+          saveParams();
+          syncAllUI();
+        });
+
+        // Baseline & dot style
+        btnToggleBaseline.addEventListener('click', () => {
+          params.showBaseline = !params.showBaseline;
+          saveParams();
+          syncAllUI();
+        });
+
+        rngDotScale.addEventListener('input', () => {
+          params.dotScale = clamp(Number(rngDotScale.value) / 100, 0.5, 3.0);
+          saveParams();
+          syncAllUI();
+        });
+
+        colorSwatches.querySelectorAll('.color-swatch').forEach((sw) => {
+          sw.addEventListener('click', () => {
+            const c = sw.getAttribute('data-color');
+            if (!c) return;
+            params.dotColor = c.toLowerCase();
+            dotRgb = hexToRgb(params.dotColor);
+            saveParams();
+            syncAllUI();
+          });
+        });
+
+        inpDotColor.addEventListener('input', () => {
+          params.dotColor = inpDotColor.value.toLowerCase();
+          dotRgb = hexToRgb(params.dotColor);
+          saveParams();
+          syncAllUI();
+        });
+
+        // Canvas interactions: show HUD, close drawer when tapping canvas, double-click/tap fullscreen
+        canvas.addEventListener('pointerdown', () => {
+          if (!startOverlay.classList.contains('hidden')) return;
+          if (settingsOpen) {
+            setSettingsOpen(false);
+          }
+          showUIControls();
+        });
+
+        window.addEventListener('pointermove', (e) => {
+          if (e.pointerType === 'mouse' && !startOverlay.classList.contains('hidden')) return;
+          if (e.pointerType === 'mouse') showUIControls();
+        });
+
+        canvas.addEventListener('dblclick', (e) => {
+          e.preventDefault();
+          toggleFullScreen();
+        });
+
+        let lastTapTime = 0;
+        canvas.addEventListener('touchend', (e) => {
+          const now = Date.now();
+          if (now - lastTapTime < 300 && now - lastTapTime > 0) {
+            e.preventDefault();
+            toggleFullScreen();
+            lastTapTime = 0;
+          } else {
+            lastTapTime = now;
+          }
+        });
+
+        // Keyboard shortcuts
+        window.addEventListener('keydown', (e) => {
+          if (!startOverlay.classList.contains('hidden')) return;
+          const tag = (e.target && e.target.tagName) || '';
+          if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+          if (e.key === 'Escape' && settingsOpen) {
+            setSettingsOpen(false);
+          } else if (e.key === 's' || e.key === 'S') {
+            setSettingsOpen(!settingsOpen);
+          } else if (e.key === 'm' || e.key === 'M') {
+            const curIdx = Math.max(0, DISPLAY_MODES.findIndex((m) => m.id === params.displayMode));
+            params.displayMode = DISPLAY_MODES[(curIdx + 1) % DISPLAY_MODES.length].id;
+            saveParams();
+            syncAllUI();
+            showUIControls();
+          } else if (e.key === 'f' || e.key === 'F') {
+            toggleFullScreen();
+          }
+        });
+      }
+
+      // =========================================
+      // Bootstrap
+      // =========================================
+      loadParams();
+      loadNoiseState();
+      initEvents();
+      syncAllUI();
+      resizeCanvas();
+    })();
+  </script>
 </body>
 </html>
